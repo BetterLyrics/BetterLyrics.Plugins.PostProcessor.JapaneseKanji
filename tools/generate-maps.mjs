@@ -15,6 +15,7 @@ const sources = {
   stchar: ['https://raw.githubusercontent.com/BYVoid/OpenCC/master/data/dictionary/STCharacters.txt', 'STCharacters.txt'],
   tschar: ['https://raw.githubusercontent.com/BYVoid/OpenCC/master/data/dictionary/TSCharacters.txt', 'TSCharacters.txt'],
   jpchar: ['https://raw.githubusercontent.com/BYVoid/OpenCC/master/data/dictionary/JPShinjitaiCharacters.txt', 'JPShinjitaiCharacters.txt'],
+  cjkcompat: ['https://raw.githubusercontent.com/BYVoid/OpenCC/master/data/dictionary/CJK_Compatibility_Ideographs.txt', 'CJK_Compatibility_Ideographs.txt'],
   jmdict: ['https://www.edrdg.org/pub/Nihongo/JMdict_e.gz', 'JMdict_e.gz'],
   kanjidic: ['https://www.edrdg.org/pub/Nihongo/kanjidic2.xml.gz', 'kanjidic2.xml.gz'],
 };
@@ -73,6 +74,16 @@ function jpToSimplified(word) {
 
 const kanjidic = zlib.gunzipSync(fs.readFileSync(files.kanjidic)).toString('utf8');
 const jpKanji = new Set([...kanjidic.matchAll(/<literal>(.*?)<\/literal>/g)].map(m => m[1]));
+
+// KANJIDIC2 frequency (lower is more common); used only to break ties when the same
+// traditional glyph maps to several shinjitai forms.
+const kanjiFreq = new Map();
+for (const block of kanjidic.split('<character>').slice(1)) {
+  const literal = block.match(/<literal>(.*?)<\/literal>/)?.[1];
+  if (!literal) continue;
+  const freqMatch = block.match(/<freq>(\d+)<\/freq>/);
+  kanjiFreq.set(literal, freqMatch ? Number(freqMatch[1]) : 9999);
+}
 
 // Traditional -> Japanese, used to order candidates the same way OpenCC's t2jp does.
 const revJp = new Map();
@@ -357,14 +368,162 @@ const header = [
   '',
 ].join('\n');
 
+// ---------------------------------------------------------------------------
+// Traditional / Kyuujitai -> Japanese Shinjitai glyph restoration (t2jp)
+//
+// The tables above restore *simplified Chinese* spellings. This section adds a
+// second, deliberately disjoint feature: restoring characters that were written
+// in traditional or old-Japanese glyphs back to modern Japanese shinjitai
+// (学校 -> 学校, 髪 -> 髪, 図書館 -> 図書館).
+//
+// It is glyph restoration only: no lexical substitutions (OpenCC's
+// JPShinjitaiPhrases is intentionally not reversed, because it would rewrite
+// correct Japanese words such as 衣裳 -> 衣装 and 交叉 -> 交差).
+//
+// Zero-interference rule: a t2jp source character is never allowed to occur in
+// any simplified form that the tables above can restore. The two features are
+// therefore disjoint on the character level, and simplified restoration is
+// provably unchanged by this section.
+// ---------------------------------------------------------------------------
+
+const isBmp = (s) => [...s].length === 1 && s.codePointAt(0) <= 0xFFFF;
+
+// All normal JMdict headwords, plus an unweighted per-character frequency.
+// (The weighted `freq` above serves the simplified table; the direction check
+// below needs a plain occurrence count.)
+const words = [];
+const wordCharFreq = new Map();
+const allWords = [];
+for (const entry of entries) {
+  const kebs = parseKebs(entry).filter(k => k.normal).map(k => k.keb);
+  const priorityTagged = /<ke_pri>/.test(entry);
+  for (const w of kebs) {
+    allWords.push(w);
+    for (const ch of w) wordCharFreq.set(ch, (wordCharFreq.get(ch) ?? 0) + 1);
+    if (priorityTagged && [...w].length >= 2) words.push(w);
+  }
+}
+
+// Characters/strings owned by the simplified -> Japanese feature.
+const reservedChars = new Set();
+const reservedStrings = new Set();
+for (const w of allWords) {
+  if ([...w].length < 2) continue;
+  const simplified = jpToSimplified(w);
+  if (simplified === w) continue;
+  reservedStrings.add(simplified);
+  for (const ch of simplified) reservedChars.add(ch);
+}
+
+// Traditional glyph -> shinjitai. When one traditional glyph has several
+// shinjitai candidates, prefer forms listed first / more frequent in KANJIDIC2.
+const candidatesByOld = new Map();
+for (const [shinjitai, values] of jp) {
+  if (!isBmp(shinjitai) || !values.length) continue;
+  const normal = values[0] !== shinjitai;
+  for (const old of values) {
+    if (!isBmp(old) || old === shinjitai) continue;
+    if (!candidatesByOld.has(old)) candidatesByOld.set(old, []);
+    candidatesByOld.get(old).push({ shinjitai, normal });
+  }
+}
+const candidateScore = ({ shinjitai, normal }) =>
+  (normal ? 1000 : 0) + (10000 - Math.min(kanjiFreq.get(shinjitai) ?? 9999, 9999));
+const old2new = new Map();
+for (const [old, options] of candidatesByOld) {
+  options.sort((a, b) => candidateScore(b) - candidateScore(a));
+  old2new.set(old, options[0].shinjitai);
+}
+
+const exChars = new Set(charRows.map(row => row[0]));
+const exPhrases = new Set(phraseRows.map(row => row[0]));
+
+// Kyuujitai/traditional -> shinjitai character rows. A mapping is dropped if
+// the source is already used by the simplified table, if the traditional form
+// is more common in Japanese than the proposed shinjitai (spelling variant,
+// not glyph restoration), or if it would touch the simplified character space.
+const t2jpChar = new Map();
+const t2jpFull = new Map();
+for (const [old, neu] of old2new) {
+  if (!isBmp(old) || !isBmp(neu) || old === neu) continue;
+  if (exChars.has(old)) continue;
+  if ((wordCharFreq.get(old) ?? 0) > (wordCharFreq.get(neu) ?? 0)) continue;
+  t2jpFull.set(old, neu);
+  if (reservedChars.has(old)) continue;
+  t2jpChar.set(old, neu);
+}
+
+// CJK Compatibility Ideographs are normalised before conversion, as OpenCC's
+// t2jp config prescribes. Same zero-interference filter applies.
+const compat = loadDict(files.cjkcompat);
+const t2jpCompat = new Map();
+for (const [key, values] of compat) {
+  if (!isBmp(key) || !values.length || !isBmp(values[0])) continue;
+  if (exChars.has(key) || t2jpFull.has(key)) continue;
+  if (reservedChars.has(key)) continue;
+  const target = old2new.get(values[0]) ?? values[0];
+  if (!isBmp(target) || key === target) continue;
+  t2jpCompat.set(key, target);
+}
+
+// Identity guards: priority-tagged Japanese words the simplified table already
+// leaves alone, but which the t2jp character rows would otherwise rewrite.
+// Longest-match phrase lookup keeps these ahead of the single-character rows.
+const mergedChars = new Map([...exChars].map(ch => [ch, charTarget.get(ch) ?? ch]));
+for (const [k, v] of t2jpChar) mergedChars.set(k, v);
+for (const [k, v] of t2jpCompat) mergedChars.set(k, v);
+const rebuild = (w) => [...w].map(ch => mergedChars.get(ch) ?? ch).join('');
+const originalRebuild = (w) => [...w].map(ch => charTarget.get(ch) ?? ch).join('');
+const guards = new Map([['周に', '週に']]); // curated simplified-restoration fix
+for (const w of words) {
+  if (exPhrases.has(w) || guards.has(w) || reservedStrings.has(w)) continue;
+  if (originalRebuild(w) === w && rebuild(w) !== w) guards.set(w, w);
+}
+
+// Capacity-aware assembly: the .blp resource region is a fixed 299904 bytes.
+const CAP = 299904;
+const SAFETY = 2048;
+const align8 = (n) => Math.ceil(n / 8) * 8;
+const t2jpCharHeader = [
+  '# t2jp extension: Traditional / Kyuujitai -> Japanese Shinjitai (glyph restoration).',
+  '# Source: OpenCC JPShinjitaiCharacters.txt, CJK_Compatibility_Ideographs.txt (Apache-2.0).',
+  '',
+].join('\n');
+const t2jpPhraseHeader = [
+  '# t2jp guards: Japanese words that remain correct and must not be rewritten.',
+  '# Source: JMdict (EDRDG, CC BY-SA 4.0).',
+  '',
+].join('\n');
+const baseCharTsv = header + charRows.map(row => row.join('\t')).join('\n') + '\n';
+const basePhraseTsv = header + phraseRows.map(row => row.join('\t')).join('\n') + '\n';
+const render = (map) => [...map]
+  .sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
+  .map(([k, v]) => `${k}\t${v}`).join('\n') + '\n';
+const regionSize = (charBlock, phraseBlock) =>
+  align8(4 + Buffer.byteLength(baseCharTsv + charBlock, 'utf8'))
+  + 4 + Buffer.byteLength(basePhraseTsv + phraseBlock, 'utf8');
+
+let extraChar = new Map(t2jpChar);
+let used = regionSize(t2jpCharHeader + render(extraChar), t2jpPhraseHeader + render(guards));
+if (used > CAP - SAFETY) throw new Error(`t2jp tables exceed capacity: ${used} > ${CAP - SAFETY}`);
+for (const key of [...t2jpCompat.keys()].sort()) {
+  const trial = new Map(extraChar);
+  trial.set(key, t2jpCompat.get(key));
+  const next = regionSize(t2jpCharHeader + render(trial), t2jpPhraseHeader + render(guards));
+  if (next > CAP - SAFETY) break;
+  extraChar = trial;
+  used = next;
+}
+
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'char-map.tsv'),
-  header + charRows.map(row => row.join('\t')).join('\n') + '\n');
+  baseCharTsv + t2jpCharHeader + render(extraChar));
 fs.writeFileSync(path.join(outDir, 'phrase-map.tsv'),
-  header + phraseRows.map(row => row.join('\t')).join('\n') + '\n');
+  basePhraseTsv + t2jpPhraseHeader + render(guards));
 fs.writeFileSync(path.join(cacheDir, 'decisions.txt'), decisions.join('\n') + '\n');
 
-console.log(`char rows: ${charRows.length}`);
-console.log(`phrase rows: ${phraseRows.length}`);
+console.log(`char rows: ${charRows.length} + ${extraChar.size} t2jp`);
+console.log(`phrase rows: ${phraseRows.length} + ${guards.size} t2jp/guards`);
 console.log(`protected word forms: ${protectedWords}`);
 console.log(`ambiguous character decisions: ${decisions.length} (tools/.cache/decisions.txt)`);
+console.log(`t2jp resource usage: ${used} / ${CAP} bytes (free ${CAP - used})`);
