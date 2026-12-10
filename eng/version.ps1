@@ -40,4 +40,6 @@ if ($version -notmatch '^\d+(\.\d+){1,3}(-[0-9A-Za-z.-]+)?$') {
     throw "Invalid plugin version '$version'. Use a value such as 1.2.3 or 1.2.3-beta.1."
 }
 
+# GitHub's pwsh wrapper exits with $LASTEXITCODE; git describe fails on tagless or shallow checkouts.
+$global:LASTEXITCODE = 0
 Write-Output $version
