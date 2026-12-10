@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="BetterLyrics.Plugins.PostProcessor.JapaneseKanji/BetterLyrics.Plugins.PostProcessor.JapaneseKanji.csproj" />
+  <Project Path="BetterLyrics.Plugins.PostProcessor.JapaneseKanji.Tests/BetterLyrics.Plugins.PostProcessor.JapaneseKanji.Tests.csproj" />
+</Solution>

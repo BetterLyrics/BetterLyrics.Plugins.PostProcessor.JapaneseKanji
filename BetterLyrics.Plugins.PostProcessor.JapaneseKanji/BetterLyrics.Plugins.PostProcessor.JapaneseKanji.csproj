@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<EnableDynamicLoading>true</EnableDynamicLoading>
+		<RootNamespace>BetterLyrics.Plugins.PostProcessor.JapaneseKanji</RootNamespace>
+		<AssemblyName>BetterLyrics.Plugins.PostProcessor.JapaneseKanji</AssemblyName>
+		<RepositoryUrl>https://github.com/BetterLyrics/BetterLyrics.Plugins.PostProcessor.JapaneseKanji</RepositoryUrl>
+		<Version>1.0.0</Version>
+		<Authors>jayfunc</Authors>
+		<Company>$(Authors)</Company>
+		<Copyright>Copyright © 2026 $(Authors)</Copyright>
+		<Description>Restores Japanese kanji that were replaced by Simplified Chinese characters in lyrics.</Description>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<!-- Defaults to a sibling checkout of the main BetterLyrics repository. -->
+		<BetterLyricsHostDir Condition="'$(BetterLyricsHostDir)' == ''">$(MSBuildProjectDirectory)\..\..\BetterLyrics</BetterLyricsHostDir>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<AssemblyMetadata Include="RepositoryUrl" Value="$(RepositoryUrl)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="Resources\char-map.tsv" />
+		<EmbeddedResource Include="Resources\phrase-map.tsv" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="BetterLyrics.DevTools" Version="1.0.4" />
+		<PackageReference Include="BetterLyrics.Sdk" Version="1.1.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+			<_Parameter1>BetterLyrics.Plugins.PostProcessor.JapaneseKanji.Tests</_Parameter1>
+		</AssemblyAttribute>
+	</ItemGroup>
+
+</Project>

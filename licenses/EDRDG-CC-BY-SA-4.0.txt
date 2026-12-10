@@ -1,0 +1,12 @@
+JMdict and KANJIDIC2
+
+Copyright (c) Electronic Dictionary Research and Development Group (EDRDG)
+Source: https://www.edrdg.org/edrdg/licence.html
+
+The JMdict and KANJIDIC2 dictionary files are made available under the
+Creative Commons Attribution-ShareAlike 4.0 International License:
+
+    https://creativecommons.org/licenses/by-sa/4.0/
+    https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+Data derived from these files is distributed under the same license.

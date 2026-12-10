@@ -1,0 +1,25 @@
+BetterLyrics.Plugins.PostProcessor.JapaneseKanji includes data derived from the following
+open-source projects.
+
+OpenCC
+------
+Source: https://github.com/BYVoid/OpenCC
+License: Apache License 2.0
+Used for: simplified/traditional Chinese and Japanese shinjitai character mappings
+(Resources/char-map.tsv, Resources/phrase-map.tsv).
+License text: licenses/OpenCC-APACHE-2.0.txt
+
+JMdict and KANJIDIC2
+--------------------
+Source: https://www.edrdg.org/jmdict/j_jmdict.html
+Copyright: Electronic Dictionary Research and Development Group (EDRDG)
+License: Creative Commons Attribution-ShareAlike 4.0 International
+        https://creativecommons.org/licenses/by-sa/4.0/
+Used for: Japanese character frequency and common-word phrase mappings
+(Resources/phrase-map.tsv).
+License notice: licenses/EDRDG-CC-BY-SA-4.0.txt
+
+The generated map files in Resources/ are derived works of the data above and are
+distributed under the same upstream licenses. Regenerate them with:
+
+    node tools/generate-maps.mjs
