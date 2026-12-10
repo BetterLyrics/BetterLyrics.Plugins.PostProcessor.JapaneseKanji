@@ -480,6 +480,43 @@ for (const w of words) {
   if (originalRebuild(w) === w && rebuild(w) !== w) guards.set(w, w);
 }
 
+// Kana voicing normalisation. Fullwidth hiragana/katakana bases only;
+// halfwidth kana bases are deliberately excluded. Decomposed kana + a
+// voicing mark is folded to the precomposed kana via NFC/NFKC, or by an
+// explicit mapping for the spacing marks (NFKC turns those into a space).
+const kanaRanges = [[0x3041, 0x3096], [0x30A1, 0x30FA]];
+const voicingMarks = [
+  { code: 0x3099, spacing: 0x309B }, // voiced combining / spacing
+  { code: 0x309A, spacing: 0x309C }, // semi-voiced combining / spacing
+  { code: 0xFF9E, spacing: null },   // halfwidth voiced
+  { code: 0xFF9F, spacing: null },   // halfwidth semi-voiced
+];
+const kanaVoicing = new Map();
+for (const [lo, hi] of kanaRanges) {
+  for (let cp = lo; cp <= hi; cp++) {
+    const base = String.fromCodePoint(cp);
+    for (const mark of voicingMarks) {
+      const source = base + String.fromCodePoint(mark.code);
+      const composed = source.normalize('NFKC');
+      const target = composed.length === 1 && composed !== source && composed !== base
+        ? composed : null;
+      if (target && !exPhrases.has(source) && !guards.has(source)) {
+        kanaVoicing.set(source, target);
+      }
+      if (mark.spacing === null) continue;
+      const spacingSource = base + String.fromCodePoint(mark.spacing);
+      const combiningMark = mark.code === 0x3099 ? 0x3099 : 0x309A;
+      const combining = (base + String.fromCodePoint(combiningMark)).normalize('NFKC');
+      const spacingTarget = combining.length === 1 && combining !== base
+        ? combining : null;
+      if (spacingTarget && !exPhrases.has(spacingSource) && !guards.has(spacingSource)) {
+        kanaVoicing.set(spacingSource, spacingTarget);
+      }
+    }
+  }
+}
+for (const [source, target] of kanaVoicing) guards.set(source, target);
+
 // Capacity-aware assembly: the .blp resource region is a fixed 299904 bytes.
 const CAP = 299904;
 const SAFETY = 2048;
@@ -492,6 +529,8 @@ const t2jpCharHeader = [
 const t2jpPhraseHeader = [
   '# t2jp guards: Japanese words that remain correct and must not be rewritten.',
   '# Source: JMdict (EDRDG, CC BY-SA 4.0).',
+  '# Kana voicing normalisation: fullwidth hiragana/katakana + voicing mark -> precomposed kana.',
+  '# Halfwidth kana bases are deliberately excluded.',
   '',
 ].join('\n');
 const baseCharTsv = header + charRows.map(row => row.join('\t')).join('\n') + '\n';
@@ -523,7 +562,7 @@ fs.writeFileSync(path.join(outDir, 'phrase-map.tsv'),
 fs.writeFileSync(path.join(cacheDir, 'decisions.txt'), decisions.join('\n') + '\n');
 
 console.log(`char rows: ${charRows.length} + ${extraChar.size} t2jp`);
-console.log(`phrase rows: ${phraseRows.length} + ${guards.size} t2jp/guards`);
+console.log(`phrase rows: ${phraseRows.length} + ${guards.size} t2jp/guards (kana voicing: ${kanaVoicing.size})`);
 console.log(`protected word forms: ${protectedWords}`);
 console.log(`ambiguous character decisions: ${decisions.length} (tools/.cache/decisions.txt)`);
 console.log(`t2jp resource usage: ${used} / ${CAP} bytes (free ${CAP - used})`);
