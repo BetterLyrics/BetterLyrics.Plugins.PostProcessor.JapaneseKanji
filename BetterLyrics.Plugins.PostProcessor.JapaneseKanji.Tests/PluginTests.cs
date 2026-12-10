@@ -115,6 +115,106 @@ public sealed class PluginTests
                 Request("ja", new LyricsPostProcessLine { Text = "最后" }), source.Token));
     }
 
+    [TestMethod]
+    public async Task KeepsWordByWordTimingWhenRestoring()
+    {
+        await using var plugin = await CreatePluginAsync();
+
+        var result = await plugin.PostProcessAsync(
+            Request("ja", new LyricsPostProcessLine
+            {
+                StartMs = 1_000,
+                Text = "发を",
+                PrimarySyllables =
+                [
+                    new LyricsPostProcessSyllable { StartMs = 1_000, EndMs = 1_200, Text = "发" },
+                    new LyricsPostProcessSyllable { StartMs = 1_200, EndMs = 1_800, Text = "を" }
+                ]
+            }), CancellationToken.None);
+
+        Assert.IsNotNull(result);
+        var line = result.Lines![0];
+        Assert.AreEqual("髪を", line.Text);
+        Assert.IsNotNull(line.PrimarySyllables);
+        Assert.AreEqual(2, line.PrimarySyllables.Count);
+        Assert.AreEqual("髪", line.PrimarySyllables[0].Text);
+        Assert.AreEqual(1_000, line.PrimarySyllables[0].StartMs);
+        Assert.AreEqual(1_200, line.PrimarySyllables[0].EndMs);
+        Assert.AreEqual("を", line.PrimarySyllables[1].Text);
+        Assert.AreEqual(1_200, line.PrimarySyllables[1].StartMs);
+        Assert.AreEqual(1_800, line.PrimarySyllables[1].EndMs);
+    }
+
+    [TestMethod]
+    public async Task MapsSyllablesWithWholeLineContext()
+    {
+        await using var plugin = await CreatePluginAsync();
+
+        var result = await plugin.PostProcessAsync(
+            Request("ja", new LyricsPostProcessLine
+            {
+                StartMs = 0,
+                Text = "发展",
+                PrimarySyllables =
+                [
+                    new LyricsPostProcessSyllable { StartMs = 0, EndMs = 500, Text = "发" },
+                    new LyricsPostProcessSyllable { StartMs = 500, EndMs = 1_000, Text = "展" }
+                ]
+            }), CancellationToken.None);
+
+        Assert.IsNotNull(result);
+        var line = result.Lines![0];
+        Assert.AreEqual("発展", line.Text);
+        Assert.AreEqual("発", line.PrimarySyllables![0].Text);
+        Assert.AreEqual("展", line.PrimarySyllables[1].Text);
+    }
+
+    [TestMethod]
+    public async Task AssignsGrowingPhraseToSyllableContainingItsStart()
+    {
+        await using var plugin = await CreatePluginAsync();
+
+        var result = await plugin.PostProcessAsync(
+            Request("ja", new LyricsPostProcessLine
+            {
+                StartMs = 0,
+                Text = "发饰",
+                PrimarySyllables =
+                [
+                    new LyricsPostProcessSyllable { StartMs = 0, EndMs = 400, Text = "发" },
+                    new LyricsPostProcessSyllable { StartMs = 400, EndMs = 800, Text = "饰" }
+                ]
+            }), CancellationToken.None);
+
+        Assert.IsNotNull(result);
+        var line = result.Lines![0];
+        Assert.AreEqual("髪飾り", line.Text);
+        Assert.AreEqual("髪飾り", line.PrimarySyllables![0].Text);
+        Assert.AreEqual(string.Empty, line.PrimarySyllables[1].Text);
+    }
+
+    [TestMethod]
+    public async Task DropsSyllablesThatDoNotCoverTheLine()
+    {
+        await using var plugin = await CreatePluginAsync();
+
+        var result = await plugin.PostProcessAsync(
+            Request("ja", new LyricsPostProcessLine
+            {
+                StartMs = 0,
+                Text = "发を",
+                PrimarySyllables =
+                [
+                    new LyricsPostProcessSyllable { StartMs = 0, EndMs = 1_000, Text = "发" }
+                ]
+            }), CancellationToken.None);
+
+        Assert.IsNotNull(result);
+        var line = result.Lines![0];
+        Assert.AreEqual("髪を", line.Text);
+        Assert.IsNull(line.PrimarySyllables);
+    }
+
     private sealed class FakePluginContext : IPluginContext
     {
         public string PluginDirectory => Path.GetTempPath();

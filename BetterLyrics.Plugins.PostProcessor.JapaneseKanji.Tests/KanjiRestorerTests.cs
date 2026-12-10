@@ -146,4 +146,25 @@ public sealed class KanjiRestorerTests
             Assert.AreEqual(once, Restorer.Restore(once));
         }
     }
+
+    [TestMethod]
+    public void ReturnsSegmentsCoveringEverySourceCharacter()
+    {
+        var result = Restorer.RestoreWithSegments("发を");
+
+        Assert.AreEqual("髪を", result.Text);
+        Assert.AreEqual(2, result.Segments.Count);
+        Assert.AreEqual(new RestoreSegment(0, 1, "髪"), result.Segments[0]);
+        Assert.AreEqual(new RestoreSegment(1, 1, "を"), result.Segments[1]);
+    }
+
+    [TestMethod]
+    public void PhraseSegmentKeepsItsFullReplacement()
+    {
+        var result = Restorer.RestoreWithSegments("发饰");
+
+        Assert.AreEqual("髪飾り", result.Text);
+        Assert.AreEqual(1, result.Segments.Count);
+        Assert.AreEqual(new RestoreSegment(0, 2, "髪飾り"), result.Segments[0]);
+    }
 }

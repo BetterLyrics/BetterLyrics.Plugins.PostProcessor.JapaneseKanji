@@ -3,6 +3,10 @@ using System.Text;
 
 namespace BetterLyrics.Plugins.PostProcessor.JapaneseKanji.Core;
 
+internal readonly record struct RestoreSegment(int SourceIndex, int SourceLength, string Replacement);
+
+internal sealed record RestoreResult(string Text, IReadOnlyList<RestoreSegment> Segments);
+
 internal sealed class KanjiRestorer
 {
     private const string ResourceSuffix = ".Resources.";
@@ -28,6 +32,18 @@ internal sealed class KanjiRestorer
 
     public string Restore(string text)
     {
+        return RestoreCore(text, null);
+    }
+
+    public RestoreResult RestoreWithSegments(string text)
+    {
+        var segments = new List<RestoreSegment>(text.Length);
+        var restored = RestoreCore(text, segments);
+        return new RestoreResult(restored, segments);
+    }
+
+    private string RestoreCore(string text, List<RestoreSegment>? segments)
+    {
         if (string.IsNullOrEmpty(text)) return text;
 
         StringBuilder? builder = null;
@@ -41,6 +57,7 @@ internal sealed class KanjiRestorer
                 builder ??= new StringBuilder(text.Length + 8);
                 builder.Append(text, copied, index - copied);
                 builder.Append(phrase);
+                segments?.Add(new RestoreSegment(index, length, phrase));
                 index += length;
                 copied = index;
                 continue;
@@ -55,12 +72,14 @@ internal sealed class KanjiRestorer
                     builder ??= new StringBuilder(text.Length + 8);
                     builder.Append(text, copied, index - copied);
                     builder.Append(target);
+                    segments?.Add(new RestoreSegment(index, 1, target));
                     index++;
                     copied = index;
                     continue;
                 }
             }
 
+            segments?.Add(new RestoreSegment(index, 1, source.ToString()));
             index++;
         }
 
