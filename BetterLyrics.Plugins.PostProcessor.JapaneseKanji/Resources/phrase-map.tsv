@@ -13937,3 +13937,19 @@
 ４时	４時
 ７时	７時
 Ｘ线	Ｘ線
+# t2jp guards: Japanese words that remain correct and must not be rewritten.
+# Source: JMdict (EDRDG, CC BY-SA 4.0).
+俠客	俠客
+周に	週に
+壱拾萬	壱拾萬
+壱百萬	壱百萬
+廣汎	廣汎
+恐龍	恐龍
+拾萬	拾萬
+登龍門	登龍門
+聯句	聯句
+聯隊	聯隊
+螢光	螢光
+連峯	連峯
+龍宮	龍宮
+龍王	龍王
