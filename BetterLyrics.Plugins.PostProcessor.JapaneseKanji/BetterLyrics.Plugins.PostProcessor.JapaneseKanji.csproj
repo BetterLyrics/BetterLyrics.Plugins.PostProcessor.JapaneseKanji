@@ -32,7 +32,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="BetterLyrics.DevTools" Version="1.0.4" />
+		<PackageReference Include="BetterLyrics.DevTools" Version="1.0.5" />
 		<PackageReference Include="BetterLyrics.Sdk" Version="1.1.0" />
 	</ItemGroup>
 
