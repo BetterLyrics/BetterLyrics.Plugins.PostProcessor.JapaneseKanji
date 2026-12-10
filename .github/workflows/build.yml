@@ -1,0 +1,84 @@
+name: Build plugin
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Create a GitHub release from this build
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          $version = & ./eng/version.ps1
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Plugin version: $version"
+
+      - name: Resolve BetterLyrics host release
+        id: host
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          try {
+            $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; 'User-Agent' = 'betterlyrics-plugin' }
+            $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/jayfunc/BetterLyrics/releases/latest' -Headers $headers
+            "tag=$($release.tag_name)" >> $env:GITHUB_OUTPUT
+          }
+          catch {
+            "tag=latest" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Cache BetterLyrics host manifest
+        uses: actions/cache@v4
+        with:
+          path: .host
+          key: betterlyrics-host-${{ steps.host.outputs.tag }}
+
+      - name: Resolve BetterLyrics host manifest
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./eng/get-host.ps1 -OutputDir .host
+
+      - name: Build and pack
+        shell: pwsh
+        run: |
+          dotnet build "./BetterLyrics.Plugins.PostProcessor.JapaneseKanji/BetterLyrics.Plugins.PostProcessor.JapaneseKanji.csproj" -c Release -p:Version="${{ steps.version.outputs.version }}" -p:BetterLyricsHostDir="$PWD/.host"
+
+      - name: Upload plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterLyrics.Plugins.PostProcessor.JapaneseKanji.v${{ steps.version.outputs.version }}
+          path: BetterLyrics.Plugins.PostProcessor.JapaneseKanji/Dist/*.blp
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.version.outputs.version) }}
+          name: v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          files: BetterLyrics.Plugins.PostProcessor.JapaneseKanji/Dist/*.blp

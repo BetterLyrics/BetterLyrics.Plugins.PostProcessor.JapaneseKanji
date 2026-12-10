@@ -5,23 +5,25 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<EnableDynamicLoading>true</EnableDynamicLoading>
-		<RootNamespace>BetterLyrics.Plugins.PostProcessor.JapaneseKanji</RootNamespace>
-		<AssemblyName>BetterLyrics.Plugins.PostProcessor.JapaneseKanji</AssemblyName>
-		<RepositoryUrl>https://github.com/BetterLyrics/BetterLyrics.Plugins.PostProcessor.JapaneseKanji</RepositoryUrl>
 		<Version>1.0.0</Version>
 		<Authors>jayfunc</Authors>
 		<Company>$(Authors)</Company>
 		<Copyright>Copyright © 2026 $(Authors)</Copyright>
 		<Description>Restores Japanese kanji that were replaced by Simplified Chinese characters in lyrics.</Description>
+		<RepositoryUrl>https://github.com/BetterLyrics/BetterLyrics.Plugins.PostProcessor.JapaneseKanji</RepositoryUrl>
 	</PropertyGroup>
 
 	<PropertyGroup>
-		<!-- Defaults to a sibling checkout of the main BetterLyrics repository. -->
-		<BetterLyricsHostDir Condition="'$(BetterLyricsHostDir)' == ''">$(MSBuildProjectDirectory)\..\..\BetterLyrics</BetterLyricsHostDir>
+		<!-- Host assemblies used to trim shared dependencies while packing. Run eng/get-host.ps1 once,
+		     or keep a BetterLyrics checkout next to this repository. -->
+		<BetterLyricsHostDir Condition="'$(BetterLyricsHostDir)' == '' and Exists('$(MSBuildProjectDirectory)\..\..\BetterLyrics')">$(MSBuildProjectDirectory)\..\..\BetterLyrics</BetterLyricsHostDir>
+		<BetterLyricsHostDir Condition="'$(BetterLyricsHostDir)' == ''">$(MSBuildProjectDirectory)\..\.host</BetterLyricsHostDir>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<AssemblyMetadata Include="RepositoryUrl" Value="$(RepositoryUrl)" />
+		<None Update="Langs\*.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
 	</ItemGroup>
 
 	<ItemGroup>
