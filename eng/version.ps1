@@ -33,7 +33,7 @@ if ([string]::IsNullOrWhiteSpace($tagValue)) {
 }
 
 # --- version rule: manual: change the version in the project file ---
-$version = '1.1.0'
+$version = '1.2.0'
 # --- end of version rule ---
 
 if ($version -notmatch '^\d+(\.\d+){1,3}(-[0-9A-Za-z.-]+)?$') {
