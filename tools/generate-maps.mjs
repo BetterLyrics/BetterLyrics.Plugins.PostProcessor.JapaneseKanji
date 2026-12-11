@@ -458,7 +458,11 @@ for (const [key, values] of compat) {
   if (!isBmp(key) || !values.length || !isBmp(values[0])) continue;
   if (exChars.has(key) || t2jpFull.has(key)) continue;
   if (reservedChars.has(key)) continue;
-  const target = old2new.get(values[0]) ?? values[0];
+  let target = old2new.get(values[0]) ?? values[0];
+  // A compatibility ideograph can normalise to a simplified character that the
+  // base table already restores; resolve that too so the row never emits
+  // simplified Chinese.
+  target = charTarget.get(target) ?? target;
   if (!isBmp(target) || key === target) continue;
   // Compatibility data covers all CJK blocks; keep only targets that are real
   // Japanese kanji so restoration never emits a Chinese-only character.
