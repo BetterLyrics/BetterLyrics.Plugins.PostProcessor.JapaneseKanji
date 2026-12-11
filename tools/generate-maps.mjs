@@ -391,16 +391,13 @@ const isBmp = (s) => [...s].length === 1 && s.codePointAt(0) <= 0xFFFF;
 // All normal JMdict headwords, plus an unweighted per-character frequency.
 // (The weighted `freq` above serves the simplified table; the direction check
 // below needs a plain occurrence count.)
-const words = [];
 const wordCharFreq = new Map();
 const allWords = [];
 for (const entry of entries) {
   const kebs = parseKebs(entry).filter(k => k.normal).map(k => k.keb);
-  const priorityTagged = /<ke_pri>/.test(entry);
   for (const w of kebs) {
     allWords.push(w);
     for (const ch of w) wordCharFreq.set(ch, (wordCharFreq.get(ch) ?? 0) + 1);
-    if (priorityTagged && [...w].length >= 2) words.push(w);
   }
 }
 
@@ -463,28 +460,43 @@ for (const [key, values] of compat) {
   if (reservedChars.has(key)) continue;
   const target = old2new.get(values[0]) ?? values[0];
   if (!isBmp(target) || key === target) continue;
+  // Compatibility data covers all CJK blocks; keep only targets that are real
+  // Japanese kanji so restoration never emits a Chinese-only character.
+  if (!jpKanji.has(target)) continue;
   t2jpCompat.set(key, target);
 }
 
-// Identity guards: priority-tagged Japanese words the simplified table already
-// leaves alone, but which the t2jp character rows would otherwise rewrite.
-// Longest-match phrase lookup keeps these ahead of the single-character rows.
+// Identity guards: every normal JMdict word the simplified table already leaves
+// alone, but which the t2jp character rows would otherwise rewrite. This mirrors
+// the base table's rule that a known Japanese word is never rewritten; the
+// longest-match phrase lookup keeps these ahead of the single-character rows.
+// (Some JMdict entries list both the shinjitai and the kyuujitai spelling, so
+// those words keep their original form instead of being normalised.)
 const mergedChars = new Map([...exChars].map(ch => [ch, charTarget.get(ch) ?? ch]));
 for (const [k, v] of t2jpChar) mergedChars.set(k, v);
 for (const [k, v] of t2jpCompat) mergedChars.set(k, v);
 const rebuild = (w) => [...w].map(ch => mergedChars.get(ch) ?? ch).join('');
 const originalRebuild = (w) => [...w].map(ch => charTarget.get(ch) ?? ch).join('');
-const guards = new Map([['周に', '週に']]); // curated simplified-restoration fix
-for (const w of words) {
+// Curated simplified-restoration fix. Kept to a counter context so the surname
+// 周 + particle に is not rewritten.
+const t2jpCurated = [
+  ['周に一度', '週に一度'], ['周に二度', '週に二度'], ['周に三度', '週に三度'],
+  ['周に一回', '週に一回'], ['周に二回', '週に二回'], ['周に三回', '週に三回'],
+  ['周に１回', '週に１回'], ['周に２回', '週に２回'], ['周に３回', '週に３回'],
+  ['周に何度', '週に何度'], ['周に数回', '週に数回'],
+];
+const guards = new Map(t2jpCurated);
+for (const w of new Set(normalWords)) {
+  if ([...w].length < 2) continue;
   if (exPhrases.has(w) || guards.has(w) || reservedStrings.has(w)) continue;
   if (originalRebuild(w) === w && rebuild(w) !== w) guards.set(w, w);
 }
 
-// Kana voicing normalisation. Fullwidth hiragana/katakana bases only;
-// halfwidth kana bases are deliberately excluded. Decomposed kana + a
-// voicing mark is folded to the precomposed kana via NFC/NFKC, or by an
-// explicit mapping for the spacing marks (NFKC turns those into a space).
-const kanaRanges = [[0x3041, 0x3096], [0x30A1, 0x30FA]];
+// Kana voicing normalisation. Fullwidth and halfwidth hiragana/katakana bases
+// are covered. Decomposed kana + a voicing mark is folded to the precomposed
+// kana via NFC/NFKC, or by an explicit mapping for the spacing marks (NFKC
+// turns those into a space).
+const kanaRanges = [[0x3041, 0x3096], [0x30A1, 0x30FA], [0xFF66, 0xFF9D]];
 const voicingMarks = [
   { code: 0x3099, spacing: 0x309B }, // voiced combining / spacing
   { code: 0x309A, spacing: 0x309C }, // semi-voiced combining / spacing
@@ -529,8 +541,8 @@ const t2jpCharHeader = [
 const t2jpPhraseHeader = [
   '# t2jp guards: Japanese words that remain correct and must not be rewritten.',
   '# Source: JMdict (EDRDG, CC BY-SA 4.0).',
-  '# Kana voicing normalisation: fullwidth hiragana/katakana + voicing mark -> precomposed kana.',
-  '# Halfwidth kana bases are deliberately excluded.',
+  '# Kana voicing normalisation: fullwidth/halfwidth kana + voicing mark -> precomposed kana.',
+  '# Curated 周に -> 週に rows are limited to counter contexts (周に一度, 周に一回, ...).',
   '',
 ].join('\n');
 const baseCharTsv = header + charRows.map(row => row.join('\t')).join('\n') + '\n';
