@@ -167,4 +167,81 @@ public sealed class KanjiRestorerTests
         Assert.AreEqual(1, result.Segments.Count);
         Assert.AreEqual(new RestoreSegment(0, 2, "髪飾り"), result.Segments[0]);
     }
+
+    [TestMethod]
+    [DataRow("學校の氣持ち", "学校の気持ち")]
+    [DataRow("髮の毛を撫でる", "髪の毛を撫でる")]
+    [DataRow("圖書館で讀む", "図書館で読む")]
+    [DataRow("戰う", "戦う")]
+    [DataRow("廣い", "広い")]
+    [DataRow("櫻", "桜")]
+    [DataRow("舊", "旧")]
+    [DataRow("龍", "竜")]
+    [DataRow("會津", "会津")]
+    public void RestoresKyuujitaiGlyphs(string source, string expected)
+    {
+        Assert.AreEqual(expected, Restorer.Restore(source));
+    }
+
+    [TestMethod]
+    [DataRow("烏龍茶")]
+    [DataRow("龍神")]
+    [DataRow("龍宮")]
+    [DataRow("戰隊")]
+    [DataRow("萬葉集")]
+    [DataRow("恐龍")]
+    public void LeavesKyuujitaiWordsListedByJMdictUntouched(string text)
+    {
+        Assert.AreEqual(text, Restorer.Restore(text));
+    }
+
+    [TestMethod]
+    [DataRow("周に一度", "週に一度")]
+    [DataRow("周に２回", "週に２回")]
+    [DataRow("周に数回", "週に数回")]
+    public void RestoresWeekCounterOnly(string source, string expected)
+    {
+        Assert.AreEqual(expected, Restorer.Restore(source));
+    }
+
+    [TestMethod]
+    [DataRow("周に")]
+    [DataRow("周に伝える")]
+    [DataRow("周囲")]
+    public void KeepsSurnameAndWeekWordsUntouched(string text)
+    {
+        Assert.AreEqual(text, Restorer.Restore(text));
+    }
+
+    [TestMethod]
+    [DataRow("た\u3099", "だ")]
+    [DataRow("た\uFF9E", "だ")]
+    [DataRow("た\u309B", "だ")]
+    [DataRow("\uFF80\uFF9E", "ダ")]
+    [DataRow("\uFF8A\uFF9F", "パ")]
+    [DataRow("\uFF73\uFF9E", "ヴ")]
+    public void FoldsSplitKanaVoicing(string source, string expected)
+    {
+        Assert.AreEqual(expected, Restorer.Restore(source));
+    }
+
+    [TestMethod]
+    public void KanaVoicingSegmentCoversBothCodeUnits()
+    {
+        var result = Restorer.RestoreWithSegments("た\uFF9E");
+
+        Assert.AreEqual("だ", result.Text);
+        Assert.AreEqual(1, result.Segments.Count);
+        Assert.AreEqual(new RestoreSegment(0, 2, "だ"), result.Segments[0]);
+    }
+
+    [TestMethod]
+    public void KyuujitaiRestorationIsIdempotent()
+    {
+        foreach (var input in new[] { "學校の氣持ち", "髮の毛", "周に一度", "た\uFF9E" })
+        {
+            var once = Restorer.Restore(input);
+            Assert.AreEqual(once, Restorer.Restore(once));
+        }
+    }
 }
