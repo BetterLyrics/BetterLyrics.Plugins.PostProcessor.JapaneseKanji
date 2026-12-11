@@ -529,10 +529,8 @@ for (const [lo, hi] of kanaRanges) {
 }
 for (const [source, target] of kanaVoicing) guards.set(source, target);
 
-// Capacity-aware assembly: the .blp resource region is a fixed 299904 bytes.
-const CAP = 299904;
-const SAFETY = 2048;
-const align8 = (n) => Math.ceil(n / 8) * 8;
+// Assemble the generated tables. There is no fixed size budget: the .blp is a
+// zip and the host extracts it, so compatibility rows are not trimmed.
 const t2jpCharHeader = [
   '# t2jp extension: Traditional / Kyuujitai -> Japanese Shinjitai (glyph restoration).',
   '# Source: OpenCC JPShinjitaiCharacters.txt, CJK_Compatibility_Ideographs.txt (Apache-2.0).',
@@ -550,21 +548,8 @@ const basePhraseTsv = header + phraseRows.map(row => row.join('\t')).join('\n') 
 const render = (map) => [...map]
   .sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
   .map(([k, v]) => `${k}\t${v}`).join('\n') + '\n';
-const regionSize = (charBlock, phraseBlock) =>
-  align8(4 + Buffer.byteLength(baseCharTsv + charBlock, 'utf8'))
-  + 4 + Buffer.byteLength(basePhraseTsv + phraseBlock, 'utf8');
 
-let extraChar = new Map(t2jpChar);
-let used = regionSize(t2jpCharHeader + render(extraChar), t2jpPhraseHeader + render(guards));
-if (used > CAP - SAFETY) throw new Error(`t2jp tables exceed capacity: ${used} > ${CAP - SAFETY}`);
-for (const key of [...t2jpCompat.keys()].sort()) {
-  const trial = new Map(extraChar);
-  trial.set(key, t2jpCompat.get(key));
-  const next = regionSize(t2jpCharHeader + render(trial), t2jpPhraseHeader + render(guards));
-  if (next > CAP - SAFETY) break;
-  extraChar = trial;
-  used = next;
-}
+const extraChar = new Map([...t2jpChar, ...t2jpCompat]);
 
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'char-map.tsv'),
@@ -577,4 +562,3 @@ console.log(`char rows: ${charRows.length} + ${extraChar.size} t2jp`);
 console.log(`phrase rows: ${phraseRows.length} + ${guards.size} t2jp/guards (kana voicing: ${kanaVoicing.size})`);
 console.log(`protected word forms: ${protectedWords}`);
 console.log(`ambiguous character decisions: ${decisions.length} (tools/.cache/decisions.txt)`);
-console.log(`t2jp resource usage: ${used} / ${CAP} bytes (free ${CAP - used})`);
