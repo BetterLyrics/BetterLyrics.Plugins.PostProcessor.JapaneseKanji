@@ -215,6 +215,92 @@ public sealed class PluginTests
         Assert.IsNull(line.PrimarySyllables);
     }
 
+    [TestMethod]
+    public async Task RestoresKyuujitaiLineAndKeepsTranslation()
+    {
+        await using var plugin = await CreatePluginAsync();
+
+        var result = await plugin.PostProcessAsync(
+            Request("ja", new LyricsPostProcessLine
+            {
+                StartMs = 0,
+                Text = "學校の氣持ち",
+                TranslationText = "school feelings"
+            }), CancellationToken.None);
+
+        Assert.IsNotNull(result);
+        Assert.IsNotNull(result.Lines);
+        Assert.AreEqual("学校の気持ち", result.Lines[0].Text);
+        Assert.AreEqual("school feelings", result.Lines[0].TranslationText);
+    }
+
+    [TestMethod]
+    public async Task KeepsSyllableTimingForKyuujitai()
+    {
+        await using var plugin = await CreatePluginAsync();
+
+        var result = await plugin.PostProcessAsync(
+            Request("ja", new LyricsPostProcessLine
+            {
+                StartMs = 0,
+                Text = "學校",
+                PrimarySyllables =
+                [
+                    new LyricsPostProcessSyllable { StartMs = 0, EndMs = 400, Text = "學" },
+                    new LyricsPostProcessSyllable { StartMs = 400, EndMs = 800, Text = "校" }
+                ]
+            }), CancellationToken.None);
+
+        Assert.IsNotNull(result);
+        var line = result.Lines![0];
+        Assert.AreEqual("学校", line.Text);
+        Assert.IsNotNull(line.PrimarySyllables);
+        Assert.AreEqual(2, line.PrimarySyllables.Count);
+        Assert.AreEqual("学", line.PrimarySyllables[0].Text);
+        Assert.AreEqual(0, line.PrimarySyllables[0].StartMs);
+        Assert.AreEqual(400, line.PrimarySyllables[0].EndMs);
+        Assert.AreEqual("校", line.PrimarySyllables[1].Text);
+        Assert.AreEqual(400, line.PrimarySyllables[1].StartMs);
+        Assert.AreEqual(800, line.PrimarySyllables[1].EndMs);
+    }
+
+    [TestMethod]
+    public async Task ShrinksSplitKanaIntoStartingSyllable()
+    {
+        await using var plugin = await CreatePluginAsync();
+
+        var result = await plugin.PostProcessAsync(
+            Request("ja", new LyricsPostProcessLine
+            {
+                StartMs = 0,
+                Text = "た\uFF9E",
+                PrimarySyllables =
+                [
+                    new LyricsPostProcessSyllable { StartMs = 0, EndMs = 300, Text = "た" },
+                    new LyricsPostProcessSyllable { StartMs = 300, EndMs = 600, Text = "\uFF9E" }
+                ]
+            }), CancellationToken.None);
+
+        Assert.IsNotNull(result);
+        var line = result.Lines![0];
+        Assert.AreEqual("だ", line.Text);
+        Assert.IsNotNull(line.PrimarySyllables);
+        Assert.AreEqual(2, line.PrimarySyllables.Count);
+        Assert.AreEqual("だ", line.PrimarySyllables[0].Text);
+        Assert.AreEqual(string.Empty, line.PrimarySyllables[1].Text);
+    }
+
+    [TestMethod]
+    public async Task ReturnsNullForGuardedKyuujitaiWord()
+    {
+        await using var plugin = await CreatePluginAsync();
+
+        var result = await plugin.PostProcessAsync(
+            Request("ja", new LyricsPostProcessLine { Text = "烏龍茶" }), CancellationToken.None);
+
+        Assert.IsNull(result);
+    }
+
     private sealed class FakePluginContext : IPluginContext
     {
         public string PluginDirectory => Path.GetTempPath();

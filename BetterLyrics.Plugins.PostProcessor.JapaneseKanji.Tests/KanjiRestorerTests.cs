@@ -132,6 +132,7 @@ public sealed class KanjiRestorerTests
     [DataRow("虱")]
     [DataRow("愈")]
     [DataRow("吃")]
+    [DataRow("願ったり叶ったり")]
     public void LeavesCorrectJapaneseUntouched(string text)
     {
         Assert.AreEqual(text, Restorer.Restore(text));
@@ -236,9 +237,22 @@ public sealed class KanjiRestorerTests
     }
 
     [TestMethod]
+    [DataRow("\uFA19", "神")]
+    [DataRow("\uFA26", "都")]
+    [DataRow("\uF979", "涼")]
+    [DataRow("\uF984", "滬")]
+    [DataRow("\uF9AC", "憐")]
+    [DataRow("\uFA71", "況")]
+    [DataRow("\uFAAE", "類")]
+    public void RestoresCompatibilityIdeographs(string source, string expected)
+    {
+        Assert.AreEqual(expected, Restorer.Restore(source));
+    }
+
+    [TestMethod]
     public void KyuujitaiRestorationIsIdempotent()
     {
-        foreach (var input in new[] { "學校の氣持ち", "髮の毛", "周に一度", "た\uFF9E" })
+        foreach (var input in new[] { "學校の氣持ち", "髮の毛", "周に一度", "た\uFF9E", "烏龍茶", "\uF979" })
         {
             var once = Restorer.Restore(input);
             Assert.AreEqual(once, Restorer.Restore(once));
